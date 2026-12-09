@@ -114,6 +114,8 @@ vault 本身就是事实源，这个工具不碰 Obsidian 的格式约定。归�
 
 ### MoonPub
 
+**已接入**（moonpub `c63f562`，PR #289）：`moonpub intake video <url>` 就是这里来的。
+
 写文章前先查重，避免同一个视频被转写两遍：
 
 ```rust
@@ -130,13 +132,34 @@ match out.status.code() {
 
 因为退出码是契约，不需要解析文本判断结果。
 
+MoonPub 侧的落地细节：`VKH_BIN` 可指定二进制绝对路径（cron 里 PATH 常被精简），
+`--vault` 透传；命中就写 `Inbox/Video/<日期>-<slug>.md`（剥掉逐字稿自带 frontmatter、
+去掉「· 开发笔记」这类产物后缀），新来源返回**非零退出**——退出码 0 对下游等于「素材已落盘」。
+
 ### Hermes
 
-作为定时任务的守卫：跑批之前先 `vkh verify`，退出码 `3` 记警告不中断，
-只有 `1`/`2` 才需要人工介入。
+**已接入**（2026-12-09）：定时任务 `视频知识库体检(vkh_verify)`，每周一 10:30，
+`no_agent` 直出脚本 `~/.hermes/scripts/vkh_verify_watch.sh`。
+
+设计原则是**只报变化，不报常态**：
+
+| 情况 | 行为 |
+|---|---|
+| 新出现未落地 / 缺失 / 读不了 | 报，只列新增项 |
+| 和上次完全一样 | 静默（stdout 为空 = Hermes 不投递） |
+| 全部恢复 | 报一次，清空状态 |
+| vkh 不在 / 超时 / 输出异常 | 只报一次，恢复时再说一声 |
+| 真缺失（problems）/ 读不了（errors） | 每次都报 |
+
+iCloud 周期性把不常打开的文件收走是**常态不是故障**，每周把同样的 16 个文件再念一遍
+只会训练人忽略告警。状态在 `~/.hermes/cron/state/vkh-verify.json`，
+完整快照每轮都会写到 `~/.hermes/cron/output/vkh-verify-latest.md`（投递失败的兜底）。
+
+手工跑：
 
 ```console
-$ vkh verify --json || [ $? -eq 3 ] || exit 1
+$ bash ~/.hermes/scripts/vkh_verify_watch.sh      # 有变化才输出
+$ vkh verify --json                               # 原始数据，退出码 3 = 缺项不阻塞
 ```
 
 ## 设计取舍
