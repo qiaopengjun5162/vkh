@@ -1,5 +1,7 @@
 # vkh — Video Knowledge Hub
 
+[![CI](https://github.com/qiaopengjun5162/vkh/actions/workflows/ci.yml/badge.svg)](https://github.com/qiaopengjun5162/vkh/actions/workflows/ci.yml)
+
 视频知识库的命令行工具：**查重、定位、归档、体检**。
 
 唯一事实源是 Obsidian vault 里的 Markdown 与附件；这个二进制只读写那棵目录，
