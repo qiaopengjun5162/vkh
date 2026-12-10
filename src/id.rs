@@ -1,6 +1,6 @@
 //! 来源 ID 归一：把任意链接 / 关键词压成一个稳定 ID。
 //!
-//! 这一层与 `00-CONFIG/video-notes-tools/check_video.py` 的 `source_id` /
+//! 这一层对齐历史 `00-CONFIG/video-notes-tools/check_video.py` 的 `source_id` /
 //! `normalize_url` 必须逐字节等价——ID 一分叉，同一条视频在两套工具里就是两条，
 //! 查重会静默失效（不报错，只是「没找到」，然后重复下载一遍）。
 //!
@@ -167,7 +167,7 @@ pub fn id_aliases(eid: &str) -> Vec<String> {
 
 /// 判断两个 ID 是否指向同一条来源（含 bili: 前缀别名）。
 ///
-/// 比正本多做一步：正本的 `id_aliases` 只在 entry 自己带 `bili:` 前缀时才补裸 BV，
+/// 比旧脚本多做一步：旧脚本的 `id_aliases` 只在 entry 自己带 `bili:` 前缀时才补裸 BV，
 /// 所以「entry 是裸 BV、query 归一后带前缀」这一方向要靠后续的 URL / 原标题兜底。
 /// 这里按「核心 ID」比较，两个方向都认，少一次兜底失败。
 ///

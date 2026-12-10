@@ -162,7 +162,7 @@ pub fn filter(cases: &[Case], f: &CaseFilter) -> Vec<Case> {
     hits
 }
 
-/// 人话简介（与正本 brief() 对齐）。
+/// 人话简介（与旧脚本 brief() 对齐）。
 pub fn brief(c: &Case) -> String {
     let impl_ = match c.implemented.to_lowercase().as_str() {
         "true" => "已实施",
@@ -203,7 +203,7 @@ fn html_escape(s: &str) -> String {
 
 /// 行内标记：先转义，再处理 code / bold / wiki 链接。
 fn inline(text: &str) -> String {
-    // 与正本一致：先 html.escape 整段，再在转义后的串上识别标记。
+    // 与旧脚本一致：先 html.escape 整段，再在转义后的串上识别标记。
     let escaped = html_escape(text);
     let mut out = String::new();
     let chars: Vec<char> = escaped.chars().collect();
@@ -458,7 +458,7 @@ fn strip_frontmatter_and_h1(body: &str) -> String {
     s
 }
 
-/// 渲染案例库 HTML。now 由调用方传入，保证与正本同一时间格式（可复现）。
+/// 渲染案例库 HTML。now 由调用方传入，保证与旧脚本同一时间格式（可复现）。
 pub fn render_html(cases: &[Case], title: &str, now: &str) -> String {
     let mut by_project: BTreeMap<String, Vec<&Case>> = BTreeMap::new();
     for c in cases {

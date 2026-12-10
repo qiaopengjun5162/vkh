@@ -64,7 +64,7 @@ pub fn expand_home(p: &str) -> PathBuf {
 
 /// 幂等写入：有标记块就替换，没有就追加/新建。返回动作描述。
 pub fn upsert(path: &Path, snippet: &str, dry_run: bool) -> String {
-    // 文件不存在时视作空内容（与 Python 正本 `if path.exists()` 一致），才能新建。
+    // 文件不存在时视作空内容（与历史 Python 脚本 `if path.exists()` 同义），才能新建。
     let original = if !path.exists() {
         String::new()
     } else {

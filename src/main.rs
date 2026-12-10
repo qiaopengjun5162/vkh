@@ -1,7 +1,7 @@
 //! vkh 命令行。
 //!
-//! 退出码语义与 Python 正本完全一致，调用方（MoonPub / Hermes / 别的编辑器里的 agent）
-//! 只需要看码，不需要解析人话：
+//! 退出码语义是稳定契约（历史 Python 脚本同码），调用方
+//! （MoonPub / Hermes / 别的编辑器里的 agent）只需要看码，不需要解析人话：
 //!
 //! - `0` 命中且有成果 → 直接复用，不要重跑
 //! - `1` 确实没有 → 才走生产流程
@@ -200,7 +200,7 @@ impl Kind {
     }
 }
 
-/// rules 子命令用的默认 vault 字面量（与 Python 正本 DEFAULT_VAULT 一致）。
+/// install-rules 子命令用的默认 vault 字面量（历史 Python 脚本 DEFAULT_VAULT 同值）。
 const DEFAULT_VAULT_PLACEHOLDER: &str =
     "~/Library/Mobile Documents/com~apple~CloudDocs/ObsidianMain";
 
@@ -367,7 +367,7 @@ fn warn(c: &Collected) {
     }
 }
 
-/// 序列化：1 条给对象、多条给数组（与正本 `--json` 的形态一致）。
+/// 序列化：1 条给对象、多条给数组（与旧脚本 `--json` 的形态一致）。
 fn print_json<T: serde::Serialize>(payload: &[T]) -> Result<(), serde_json::Error> {
     let value = if payload.len() == 1 {
         serde_json::to_value(&payload[0])?
@@ -404,7 +404,7 @@ fn run_check(
         let label = query.unwrap_or("(空)");
         // `--json` 时 stdout 必须是可解析 JSON：调用方即使拿到退出码 1，
         // 也要能读到「有无被 iCloud 收走的归档」再决定是同步还是生产。
-        // 人话提示一律走 stderr，保持与 Python 正本一致。
+        // 人话提示一律走 stderr，保持 stdout 只给机器读。
         if json {
             let payload = serde_json::json!({
                 "found": false,

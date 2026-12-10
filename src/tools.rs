@@ -1,12 +1,12 @@
 //! 生产辅助工具：热词纠正 / 元信息检查 / 抽帧 / OCR。
 //!
-//! 这些是 Python 正本 Skill scripts 里辅助脚本的等价移植：
+//! 这些是历史 Skill scripts 里辅助脚本的 Rust 实现：
 //! - `correct_terms.py` → terms（两级热词纠正）
 //! - `inspect_meta.py`  → meta（yt-dlp JSON 精简 + format 推荐）
 //! - `extract_frames.sh`→ frames（ffmpeg 抽帧）
 //! - `ocr_slides.sh`    → ocr（tesseract 幻灯片 OCR）
 //!
-//! 与正本一样：terms 默认只报告不写回，--inplace 才改；review 级词绝不自动替换。
+//! 与旧脚本一样：terms 默认只报告不写回，--inplace 才改；review 级词绝不自动替换。
 
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -25,7 +25,7 @@ pub fn default_terms_path() -> PathBuf {
         }
     }
     let home = std::env::var("HOME").unwrap_or_default();
-    // 正本在 Skill 的 scripts/ 下，不在 vault 的 tools/ 目录。
+    // 旧脚本在 Skill 的 scripts/ 下，不在 vault 的 tools/ 目录。
     PathBuf::from(format!(
         "{home}/.workbuddy/skills/video-to-project-notes/scripts/terms_zh.json"
     ))
@@ -84,7 +84,7 @@ pub struct TermsResult {
     pub changed: bool,
 }
 
-/// 按误识词长度降序替换，避免短词先替换掉长词的一部分（与正本一致）。
+/// 按误识词长度降序替换，避免短词先替换掉长词的一部分（与旧脚本一致）。
 pub fn apply_terms(
     original: &str,
     terms: &Path,
@@ -255,7 +255,7 @@ pub fn extract_frames(
 }
 
 /// tesseract 幻灯片 OCR：对帧目录里的 jpg/png 逐张跑，写入 slides_ocr.txt。
-/// 没有 tesseract 时返回提示、不算失败（与正本一致）。
+/// 没有 tesseract 时返回提示、不算失败（与旧脚本一致）。
 pub fn ocr_slides(dir: &Path, out: Option<&Path>) -> Result<String, String> {
     let has = Command::new("sh")
         .args(["-c", "command -v tesseract >/dev/null 2>&1"])

@@ -60,7 +60,7 @@ fn find_ytdlp() -> Option<String> {
     None
 }
 
-/// 拉元信息：清掉代理环境变量（B站国内直连），与正本一致。
+/// 拉元信息：清掉代理环境变量（B站国内直连），与旧脚本一致。
 fn fetch_meta(url: &str, ytdlp: &str) -> Option<Value> {
     let out = Command::new(ytdlp)
         .args([
@@ -156,7 +156,7 @@ pub fn run(opts: &IntakeOptions<'_>) -> (u8, Option<Value>) {
                 !p.exists() || crate::vault::is_icloud_placeholder(&p)
             })
         });
-        // 与 check_video.py --json / vkh check --json 一致：1 条给对象，多条给数组。
+        // 与历史 check_video.py --json / vkh check --json 同形：1 条给对象，多条给数组。
         let rendered: Vec<_> = found.iter().map(|e| render_entry(opts.vault, e)).collect();
         let existing = if rendered.len() == 1 {
             json!(rendered[0])
@@ -247,7 +247,7 @@ pub fn run(opts: &IntakeOptions<'_>) -> (u8, Option<Value>) {
     (1, Some(out))
 }
 
-/// 打印人话输出（与正本 format 对齐）。
+/// 打印人话输出（与旧脚本 format 对齐）。
 pub fn print_human(code: u8, out: &Value) {
     match code {
         0 => {

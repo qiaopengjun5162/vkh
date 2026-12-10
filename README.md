@@ -25,29 +25,33 @@ $ vkh check BV1mNkBzrEKM
 3. **启动快**：约 2ms（Python 约 50ms），适合被别的工具高频调用
 
 **Python 版本已于 2026-12-10 删除**：vkh 完整覆盖查重 / 定档 / 案例 / 规则注入 / 热词 / 元信息 / 抽帧 / OCR 全部能力，
-逐字段对账一致后移除。旧正本备份在 `integrations/legacy-python-tools-2026-12-10/`（仅作历史留档，不再是运行依赖）。
+逐字段对账一致后移除。旧 Python 版备份在 `integrations/legacy-python-tools-2026-12-10/`（仅作历史留档，不再是运行依赖）。
 唯一保留的 Python 是档 A 的 faster-whisper 转写引擎（Python 库，Rust 无等价实现）。
 
-## 等价性怎么保证
+## 等价性是怎么验过的（历史）
 
-不是"我觉得一样"，是实测对账。对同一个真实 vault：
+Python 版已于 2026-12-10 删除。下面的对账是**删除前**做过的实测，用来证明 Rust 没有偷偷改契约；
+旧脚本现在只在 `integrations/legacy-python-tools-2026-12-10/` 留档，不再是运行依赖，
+日常不要再调它。
+
+当时对同一个真实 vault 跑过：
 
 ```console
-$ vkh --vault "$V" list --json            > /tmp/rust.json
-$ python3 "$V/00-CONFIG/video-notes-tools/check_video.py" --vault "$V" --list --json > /tmp/py.json
+$ vkh --vault "$V" list --json > /tmp/rust.json
+$ python3 integrations/legacy-python-tools-2026-12-10/vault/check_video.py \
+    --vault "$V" --list --json > /tmp/py.json
 ```
 
 然后逐字段比对 `id / title / url / url_norm / source_kind / speaker / date / kinds`
-以及 `files` 的 `(kind, rel)` 序列。当前结果：**10 条归档、8 个字段、文件清单零差异**。
+以及 `files` 的 `(kind, rel)` 序列。结果：**10 条归档、8 个字段、文件清单零差异**。
 
 五种查询形态（裸 BV 号 / 带追踪参数的链接 / 标题关键词 / 不存在的 BV / GitHub 链接）
 命中的 ID 集合与退出码也全部一致。
 
-反向也测了：**Rust 归档写出的 `meta.json`，Python 正本能完整读出来**，字段一字不差。
-这保证两个工具可以长期共存、交替使用，不会一边写另一边看不见。
+反向也测过：**Rust 归档写出的 `meta.json`，旧 Python 脚本能完整读出来**，字段一字不差。
 
-改动任何 ID 规则、URL 归一、路径映射后，请重跑上面这组对账，
-而不是只看单测绿。
+现在改 ID / URL / 路径 / 映射规则后，跑 `cargo test`，再用真实 vault 做 `check` 和 `verify` 冒烟。
+只有要复核历史契约时才动备份脚本，不要重新部署 Python。
 
 ## 安装
 
@@ -62,18 +66,27 @@ $ cp target/release/vkh ~/.local/bin/
 | 命令 | 用途 |
 |---|---|
 | `check <QUERY>` | 查重。命中直接复用已有成果，别重跑 |
-| `list` | 列出全部已归档来源 |
+| `check --list` / `list` | 列出全部已归档来源 |
 | `locate <QUERY> --path <类>` | 拿到某一类资料的绝对路径 |
 | `verify` | 体检：已归档的成果文件是否齐全可读 |
-| `archive <WORKDIR>` | 把转写产物归档进 vault |
+| `archive <WORKDIR> [--source URL] [--title 标题]` | 把转写产物归档进 vault |
+| `intake <QUERY> [--json] [--no-fetch]` | 收到链接的第一条命令：查重 + 分析 + 定范围 |
+| `case query [--project P] [--pattern P] [--all] [--json]` | 查案例：这个项目判过同类问题吗 |
+| `case render [--project P] [--out 文件]` | 把案例库渲染成单文件 HTML |
+| `install-rules --globals [--dry-run]` | 把「先查重」规范注入编辑器全局记忆（幂等） |
+| `terms <逐字稿> [--inplace] [--extra 表] [--json]` | ASR 热词纠正：auto 级替换，review 级只报告 |
+| `meta <文件>` | 检查 yt-dlp 元信息，推荐最小音轨与低清视频流 |
+| `frames <视频> <目录> <秒> [秒 ...]` | ffmpeg 抽帧 |
+| `ocr <帧目录> [输出文件]` | tesseract 幻灯片 OCR |
 | `id <QUERY>` / `url <URL>` | 打印归一化结果，调试与集成用 |
 
 `QUERY` 可以是 BV 号、视频链接、文章链接、或标题关键词。
-所有命令都支持 `--vault <DIR>` 与 `--json`。
+`--vault <DIR>` 是全局参数，查库类命令都认；`--json` 只在给程序读的命令上提供，
+准确参数看 `vkh <命令> --help`。
 
 ### 退出码
 
-与 Python 正本一致，**这是给程序用的契约，不要改**：
+**这是给程序用的契约，不要改**（删除 Python 前已与旧脚本逐码对齐）：
 
 | 码 | 含义 | 调用方该做什么 |
 |---|---|---|
@@ -91,7 +104,8 @@ $ cp target/release/vkh ~/.local/bin/
 ## 数据契约
 
 索引文件 `00-CONFIG/video-notes-index.json`（`video-notes-index/v1`）和各类产物目录
-由 Python 正本定义，这里只读写、不改格式。
+沿用历史 Python 版定义；现在事实源是这个 Rust 工具和 vault 里的真实文件，
+格式不再由旧脚本定义。
 
 产物位置：
 
@@ -103,7 +117,7 @@ Attachments/视频笔记/<ID>/
 ```
 
 ID 归一化规则（BV 号抽取、URL 去追踪参数、`bili:` 前缀别名）在 `src/id.rs`，
-与正本逐条对应。
+有单测钉住；历史对账记录见上文。
 
 ## 跟其它工具的接法
 
@@ -170,7 +184,7 @@ $ vkh verify --json                               # 原始数据，退出码 3 =
 - **不做判断类工作**。选哪档处理、抽帧图讲了什么、笔记怎么写，这些留给人或上层 agent。
   工具只负责"有没有、在哪、齐不齐"这三件确定性的事。
 - **不引入数据库**。vault 里的文件就是索引；多一份状态就多一处会不一致的地方。
-- **`ids_match` 比正本多做一步**：正本只在 entry 自带 `bili:` 前缀时补裸 BV 别名，
+- **`ids_match` 比历史 Python 脚本多做一步**：旧脚本只在 entry 自带 `bili:` 前缀时补裸 BV 别名，
   方向不对称；这里两个方向都认。只对 bili 生效——`yt:` / `gh:` 没有历史裸写法，
   给它们加别名会引入不该有的匹配。
 
@@ -188,4 +202,5 @@ $ cargo clippy --all-targets -- -D warnings
 $ cargo test
 ```
 
-改 ID / URL / 路径规则后，**必须**重跑本文档"等价性怎么保证"里的那组对账。
+改 ID / URL / 路径规则后，**必须**先跑 `cargo test`，再用真实 vault 做 `check` / `verify` 冒烟；
+要复核历史契约时才动备份脚本，不要重新部署 Python。
