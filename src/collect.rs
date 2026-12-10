@@ -29,6 +29,9 @@ pub struct FileRef {
 pub struct Entry {
     pub id: String,
     pub title: String,
+    /// 同一来源被多类扫描到的其它标题（如人工笔记标题 + 抓取原题）。
+    /// 查重时对它们也做子串匹配，避免标题被“先到先得”收走后另一种叫法查不中。
+    pub aliases: Vec<String>,
     pub url: String,
     pub url_norm: String,
     pub source_kind: String,
@@ -43,6 +46,7 @@ impl Entry {
         Self {
             id: id.to_string(),
             title: String::new(),
+            aliases: Vec::new(),
             url: String::new(),
             url_norm: String::new(),
             source_kind: String::new(),
@@ -63,6 +67,26 @@ impl Entry {
                 .split_once(':')
                 .map(|(k, _)| k.to_string())
                 .unwrap_or_default();
+        }
+    }
+
+    /// 主标题先到先得，其余非空标题收进 aliases。
+    ///
+    /// 结构化笔记第 1 类先扫，标题含人工整理的主题词；文档蒸馏第 5 类后扫，
+    /// 标题是抓取原题。主标题保留先到的主题词，原题进 aliases——
+    /// 这样 `vkh check "主题词"` 和 `vkh check "原题"` 都能命中，谁也不丢。
+    fn set_title(&mut self, primary: &str, fallback: &str) {
+        // fallback 只是"连标题都没有"时的兜底文件名，永不作为别名收录。
+        if primary.is_empty() {
+            if self.title.is_empty() && !fallback.is_empty() {
+                self.title = fallback.to_string();
+            }
+            return;
+        }
+        if self.title.is_empty() {
+            self.title = primary.to_string();
+        } else if primary != self.title && !self.aliases.iter().any(|a| a == primary) {
+            self.aliases.push(primary.to_string());
         }
     }
 }
@@ -194,12 +218,7 @@ pub fn collect(vault: &Path) -> Collected {
         let eid = note_id(source, &stem);
 
         let e = entry!(eid);
-        let t = fm_str(&fm, "title");
-        if !t.is_empty() {
-            e.title = t.to_string();
-        } else if e.title.is_empty() {
-            e.title = stem;
-        }
+        e.set_title(fm_str(&fm, "title"), &stem);
         e.set_url(source);
         let sp = fm_str(&fm, "speaker");
         if !sp.is_empty() {
@@ -289,12 +308,10 @@ pub fn collect(vault: &Path) -> Collected {
             .unwrap_or_else(|| name.clone());
 
         let e = entry!(eid);
-        let t = meta.get("title").and_then(|v| v.as_str()).unwrap_or("");
-        if !t.is_empty() {
-            e.title = t.to_string();
-        } else if e.title.is_empty() {
-            e.title = name;
-        }
+        e.set_title(
+            meta.get("title").and_then(|v| v.as_str()).unwrap_or(""),
+            &name,
+        );
         e.set_url(&source);
         e.kinds.push("音视频转写".to_string());
         if let Ok(rd) = std::fs::read_dir(&sub) {
@@ -355,12 +372,7 @@ pub fn collect(vault: &Path) -> Collected {
         };
 
         let e = entry!(eid);
-        let t = fm_str(&fm, "title");
-        if !t.is_empty() {
-            e.title = t.to_string();
-        } else if e.title.is_empty() {
-            e.title = stem;
-        }
+        e.set_title(fm_str(&fm, "title"), &stem);
         e.set_url(url);
         let d = [fm_str(&fm, "created"), fm_str(&fm, "date")]
             .into_iter()
@@ -401,12 +413,10 @@ pub fn collect(vault: &Path) -> Collected {
         };
 
         let e = entry!(eid);
-        let t = meta.get("title").and_then(|v| v.as_str()).unwrap_or("");
-        if !t.is_empty() {
-            e.title = t.to_string();
-        } else if e.title.is_empty() {
-            e.title = name;
-        }
+        e.set_title(
+            meta.get("title").and_then(|v| v.as_str()).unwrap_or(""),
+            &name,
+        );
         e.set_url(&url);
         let d = meta.get("date").and_then(|v| v.as_str()).unwrap_or("");
         if !d.is_empty() {
@@ -530,7 +540,9 @@ pub fn match_entries<'a>(entries: &'a [Entry], query: &str) -> Vec<&'a Entry> {
     entries
         .iter()
         .filter(|e| {
-            e.title.to_lowercase().contains(&needle) || e.speaker.to_lowercase().contains(&needle)
+            e.title.to_lowercase().contains(&needle)
+                || e.speaker.to_lowercase().contains(&needle)
+                || e.aliases.iter().any(|a| a.to_lowercase().contains(&needle))
         })
         .collect()
 }
@@ -675,7 +687,30 @@ pub fn locate_path(vault: &Path, e: &Entry, kind: &str) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::{dataless_title, note_id};
+    use super::{Entry, dataless_title, note_id};
+
+    #[test]
+    fn title_is_first_wins_and_keeps_aliases() {
+        // 笔记先到（含主题词），文档蒸馏后到（原题）：主标题保留先到的，原题进 aliases。
+        let mut e = Entry::new("web:example");
+        e.set_title("看理想·梁捷 — 一人公司、AI 能力前沿", "笔记文件名");
+        e.set_title("经济下行期裸辞的人，都在怎么赚钱？", "蒸馏目录名");
+        assert_eq!(e.title, "看理想·梁捷 — 一人公司、AI 能力前沿");
+        assert_eq!(e.aliases, vec!["经济下行期裸辞的人，都在怎么赚钱？"]);
+
+        // 重复标题不重复收；primary 为空退回 fallback，也不覆盖主标题。
+        e.set_title("经济下行期裸辞的人，都在怎么赚钱？", "蒸馏目录名");
+        e.set_title("", "不该生效");
+        assert_eq!(e.aliases.len(), 1);
+        assert_eq!(e.title, "看理想·梁捷 — 一人公司、AI 能力前沿");
+    }
+
+    #[test]
+    fn title_falls_back_when_primary_empty() {
+        let mut e = Entry::new("bili:BVx");
+        e.set_title("", "文件名兜底");
+        assert_eq!(e.title, "文件名兜底");
+    }
 
     #[test]
     fn dataless_title_strips_date_and_suffix() {
