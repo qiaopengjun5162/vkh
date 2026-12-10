@@ -1,6 +1,6 @@
 //! 来源 ID 归一：把任意链接 / 关键词压成一个稳定 ID。
 //!
-//! 这一层与 `00-CONFIG/video-notes-tools/check_video.py` 的 `source_id` /
+//! 这一层对齐历史 `00-CONFIG/video-notes-tools/check_video.py` 的 `source_id` /
 //! `normalize_url` 必须逐字节等价——ID 一分叉，同一条视频在两套工具里就是两条，
 //! 查重会静默失效（不报错，只是「没找到」，然后重复下载一遍）。
 //!
@@ -54,6 +54,7 @@ pub static TRACKING_PARAMS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
         "feature",
         "si",
         "t",
+        "trackid",
     ]
     .into_iter()
     .collect()
@@ -166,7 +167,7 @@ pub fn id_aliases(eid: &str) -> Vec<String> {
 
 /// 判断两个 ID 是否指向同一条来源（含 bili: 前缀别名）。
 ///
-/// 比正本多做一步：正本的 `id_aliases` 只在 entry 自己带 `bili:` 前缀时才补裸 BV，
+/// 比旧脚本多做一步：旧脚本的 `id_aliases` 只在 entry 自己带 `bili:` 前缀时才补裸 BV，
 /// 所以「entry 是裸 BV、query 归一后带前缀」这一方向要靠后续的 URL / 原标题兜底。
 /// 这里按「核心 ID」比较，两个方向都认，少一次兜底失败。
 ///
@@ -313,6 +314,21 @@ mod tests {
         assert!(ids_match("bili:BV1hzkBzEEK9", "bv1hzkbzeek9"));
         assert!(ids_match("BV1hzkBzEEK9", "bili:BV1hzkBzEEK9"));
         assert!(!ids_match("bili:BV1hzkBzEEK9", "BV1AAAAAAAAA"));
+    }
+
+    #[test]
+    fn trackid_is_a_tracking_param_and_full_share_url_normalizes() {
+        // B站分享链接里 trackid 也是追踪参数，不能让它把同一条视频判成新的。
+        let full = "https://www.bilibili.com/video/BV12NkBzrEmo?spm_id_from=333.788.player.switch&vd_source=bba3c74b0f6a3741d178163e8828d21b&trackid=web_related_0.router-related-2589621-48s8n.1796713036937.103";
+        assert_eq!(normalize_url(full), "www.bilibili.com/video/BV12NkBzrEmo");
+        assert_eq!(source_id(full), "bili:BV12NkBzrEmo");
+    }
+
+    #[test]
+    fn meaningful_p_query_survives_on_bili() {
+        // 白名单不能过宽：分P p=2 是有效 query，不能被当追踪参数剔掉。
+        let norm = normalize_url("https://www.bilibili.com/video/BV12NkBzrEmo?p=2");
+        assert!(norm.contains("p=2"), "{norm}");
     }
 
     #[test]
