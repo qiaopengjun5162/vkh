@@ -24,8 +24,9 @@ $ vkh check BV1mNkBzrEKM
 2. **`--json` + 退出码稳定**：MoonPub / Hermes 可以直接当库调，不用刮输出
 3. **启动快**：约 2ms（Python 约 50ms），适合被别的工具高频调用
 
-Python 版本**没有废弃**，仍是正本；这个项目是它的等价实现，两者可以同时存在，
-对同一个 vault 给出一致答案。
+**Python 版本已于 2026-12-10 删除**：vkh 完整覆盖查重 / 定档 / 案例 / 规则注入 / 热词 / 元信息 / 抽帧 / OCR 全部能力，
+逐字段对账一致后移除。旧正本备份在 `integrations/legacy-python-tools-2026-12-10/`（仅作历史留档，不再是运行依赖）。
+唯一保留的 Python 是档 A 的 faster-whisper 转写引擎（Python 库，Rust 无等价实现）。
 
 ## 等价性怎么保证
 
