@@ -11,6 +11,10 @@
 //! 与 MoonPub / Hermes 的结合点就是 `--json` + 退出码：调用方不需要解析人话。
 
 pub mod archive;
+pub mod cases;
 pub mod collect;
 pub mod id;
+pub mod intake;
+pub mod rules;
+pub mod tools;
 pub mod vault;

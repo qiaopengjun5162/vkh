@@ -89,7 +89,11 @@ fn rel(vault: &Path, p: &Path) -> String {
 fn dataless_title(stem: &str) -> String {
     let mut s = stem.trim();
     // 去掉 `YYYY-MM-DD_` 前缀
-    if s.len() > 11 && s.as_bytes().get(4) == Some(&b'-') && s.as_bytes().get(7) == Some(&b'-') && s.as_bytes().get(10) == Some(&b'_') {
+    if s.len() > 11
+        && s.as_bytes().get(4) == Some(&b'-')
+        && s.as_bytes().get(7) == Some(&b'-')
+        && s.as_bytes().get(10) == Some(&b'_')
+    {
         s = &s[11..];
     }
     for suffix in ["_逐字稿", "_口述稿", "_转写稿", "-开发笔记", "-逐字稿"] {
@@ -144,14 +148,20 @@ pub fn collect(vault: &Path) -> Collected {
             dataless.push(rel(vault, &md));
             // 读不到 frontmatter，但文件名可读：按 stem 建一条存疑命中，
             // 让按标题关键词的查重能发现「处理过、只是没落地」，不要误判新视频。
-            let stem = md.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            let stem = md
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
             let title = dataless_title(&stem);
             let e = entry!(format!("dataless:{stem}"));
             if e.title.is_empty() {
                 e.title = title;
             }
             e.kinds.push("结构化笔记".to_string());
-            e.files.push(FileRef { kind: "structured_notes".to_string(), path: rel(vault, &md) });
+            e.files.push(FileRef {
+                kind: "structured_notes".to_string(),
+                path: rel(vault, &md),
+            });
             continue;
         }
         let Some(text) = text else {
@@ -207,14 +217,20 @@ pub fn collect(vault: &Path) -> Collected {
         let (text, dl) = read_safe(&md);
         if dl {
             dataless.push(rel(vault, &md));
-            let stem = md.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            let stem = md
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
             let title = dataless_title(&stem);
             let e = entry!(format!("dataless:{stem}"));
             if e.title.is_empty() {
                 e.title = title;
             }
             e.kinds.push("逐字稿".to_string());
-            e.files.push(FileRef { kind: "transcript".to_string(), path: rel(vault, &md) });
+            e.files.push(FileRef {
+                kind: "transcript".to_string(),
+                path: rel(vault, &md),
+            });
             continue;
         }
         let Some(text) = text else {
@@ -291,13 +307,19 @@ pub fn collect(vault: &Path) -> Collected {
         let (text, dl) = read_safe(&md);
         if dl {
             dataless.push(rel(vault, &md));
-            let stem = md.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            let stem = md
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
             let e = entry!(format!("dataless:{stem}"));
             if e.title.is_empty() {
                 e.title = stem;
             }
             e.kinds.push("网页剪藏".to_string());
-            e.files.push(FileRef { kind: "clipping".to_string(), path: rel(vault, &md) });
+            e.files.push(FileRef {
+                kind: "clipping".to_string(),
+                path: rel(vault, &md),
+            });
             continue;
         }
         let Some(text) = text else {
@@ -650,15 +672,15 @@ mod tests {
             dataless_title("2026-12-04_Curvine分布式缓存文件系统_逐字稿"),
             "Curvine分布式缓存文件系统"
         );
-        assert_eq!(
-            dataless_title("把Rust带进vLLM-开发笔记"),
-            "把Rust带进vLLM"
-        );
+        assert_eq!(dataless_title("把Rust带进vLLM-开发笔记"), "把Rust带进vLLM");
     }
 
     #[test]
     fn dataless_title_keeps_plain_names() {
-        assert_eq!(dataless_title("hermes-agent-docs-homepage"), "hermes-agent-docs-homepage");
+        assert_eq!(
+            dataless_title("hermes-agent-docs-homepage"),
+            "hermes-agent-docs-homepage"
+        );
         // 日期前缀只在格式完整时剥，否则原样保留
         assert_eq!(dataless_title("2026-1-2_短日期"), "2026-1-2_短日期");
     }

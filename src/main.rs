@@ -81,10 +81,106 @@ enum Cmd {
         #[arg(long, default_value = "")]
         title: String,
     },
+    /// 把「先查重」规范注入编辑器全局记忆（幂等）
+    InstallRules {
+        #[arg(long = "globals")]
+        globals: bool,
+        #[arg(long)]
+        scan: Option<String>,
+        #[arg(long)]
+        project: Vec<String>,
+        #[arg(long, default_value = "2")]
+        depth: usize,
+        #[arg(long, default_value = "AGENTS.md,CLAUDE.md")]
+        files: String,
+        #[arg(long)]
+        vault: Option<String>,
+        #[arg(long = "dry-run")]
+        dry_run: bool,
+    },
+    /// Intake：查重 + 分析 + 定范围（收到链接的第一条命令）
+    Intake {
+        /// 视频链接 / BV 号 / 文档链接 / 标题关键词
+        query: String,
+        #[arg(long)]
+        vault: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+        #[arg(long = "no-fetch")]
+        no_fetch: bool,
+    },
+    /// 案例库：查判决 / 渲染 HTML
+    Case {
+        #[command(subcommand)]
+        action: CaseCmd,
+    },
+    /// ASR 热词纠正：auto 级自动替换，review 级只报告
+    Terms {
+        /// 逐字稿文件
+        input: PathBuf,
+        /// 热词表 JSON（默认随二进制或 vault）
+        #[arg(long)]
+        terms: Option<PathBuf>,
+        /// 追加/覆盖的自定义热词表
+        #[arg(long)]
+        extra: Option<PathBuf>,
+        /// 写回原文件（默认只报告）
+        #[arg(long = "inplace")]
+        inplace: bool,
+        /// 命中体检报告写成 JSON
+        #[arg(long)]
+        report: Option<PathBuf>,
+        /// 只报告，不自动替换（调试用）
+        #[arg(long = "no-auto")]
+        no_auto: bool,
+        /// 输出 JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// 检查 yt-dlp 元信息，推荐最小音轨与低清视频流
+    Meta { file: PathBuf },
+    /// ffmpeg 抽帧：<video> <out-dir> <t1> [t2 ...]
+    Frames {
+        video: PathBuf,
+        out_dir: PathBuf,
+        times: Vec<String>,
+    },
+    /// tesseract 幻灯片 OCR：<帧目录> [输出文件]
+    Ocr { dir: PathBuf, out: Option<PathBuf> },
     /// 打印归一化 ID（调试 / 集成用）
     Id { query: String },
     /// 打印归一化 URL（调试 / 集成用）
     Url { url: String },
+}
+
+#[derive(Subcommand)]
+enum CaseCmd {
+    /// 查案例：这个项目判过同类问题吗
+    Query {
+        /// 关键词
+        query: Option<String>,
+        #[arg(long)]
+        project: Option<String>,
+        #[arg(long)]
+        pattern: Option<String>,
+        #[arg(long = "all")]
+        all: bool,
+        #[arg(long)]
+        json: bool,
+        #[arg(long)]
+        vault: Option<PathBuf>,
+    },
+    /// 渲染案例库成单文件 HTML
+    Render {
+        #[arg(long)]
+        project: Option<String>,
+        #[arg(long)]
+        out: Option<PathBuf>,
+        #[arg(long, default_value = "案例库")]
+        title: String,
+        #[arg(long)]
+        vault: Option<PathBuf>,
+    },
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -103,6 +199,10 @@ impl Kind {
         }
     }
 }
+
+/// rules 子命令用的默认 vault 字面量（与 Python 正本 DEFAULT_VAULT 一致）。
+const DEFAULT_VAULT_PLACEHOLDER: &str =
+    "~/Library/Mobile Documents/com~apple~CloudDocs/ObsidianMain";
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -123,6 +223,120 @@ fn main() -> ExitCode {
             source,
             title,
         } => run_archive(&vault, &workdir, &source, &title),
+        Cmd::InstallRules {
+            globals,
+            scan,
+            project,
+            depth,
+            files,
+            vault: v_opt,
+            dry_run,
+        } => {
+            let v = v_opt.unwrap_or_else(|| DEFAULT_VAULT_PLACEHOLDER.to_string());
+            let file_list: Vec<String> = files
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            let opts = vkh::rules::InstallOptions {
+                globals,
+                scan: scan.as_deref(),
+                projects: &project,
+                depth,
+                files: &file_list,
+                vault: &v,
+                dry_run,
+            };
+            match vkh::rules::run(&opts) {
+                Ok(s) => {
+                    println!("{s}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("{e}");
+                    ExitCode::from(1)
+                }
+            }
+        }
+        Cmd::Intake {
+            query,
+            vault: override_vault,
+            json,
+            no_fetch,
+        } => {
+            let v = override_vault
+                .map(|p| resolve_vault(Some(p.as_path())))
+                .unwrap_or_else(|| vault.to_path_buf());
+            let opts = vkh::intake::IntakeOptions {
+                query: &query,
+                vault: &v,
+                json,
+                no_fetch,
+            };
+            let (code, out) = vkh::intake::run(&opts);
+            if json {
+                if let Some(o) = out {
+                    println!("{}", serde_json::to_string(&o).unwrap_or_default());
+                }
+            } else if let Some(o) = &out {
+                vkh::intake::print_human(code, o);
+            }
+            ExitCode::from(code)
+        }
+        Cmd::Case { action } => run_case(&vault, action),
+        Cmd::Terms {
+            input,
+            terms,
+            extra,
+            inplace,
+            report,
+            no_auto,
+            json,
+        } => run_terms(
+            &input,
+            terms.as_deref(),
+            extra.as_deref(),
+            inplace,
+            report.as_deref(),
+            no_auto,
+            json,
+        ),
+        Cmd::Meta { file } => match vkh::tools::inspect_meta(&file) {
+            Ok(s) => {
+                print!("{s}");
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::from(2)
+            }
+        },
+        Cmd::Frames {
+            video,
+            out_dir,
+            times,
+        } => match vkh::tools::extract_frames(&video, &out_dir, &times) {
+            Ok(lines) => {
+                for l in lines {
+                    println!("{l}");
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::from(2)
+            }
+        },
+        Cmd::Ocr { dir, out } => match vkh::tools::ocr_slides(&dir, out.as_deref()) {
+            Ok(s) => {
+                println!("{s}");
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::from(2)
+            }
+        },
         Cmd::Id { query } => {
             println!("{}", source_id(&query));
             ExitCode::SUCCESS
@@ -384,6 +598,241 @@ fn run_archive(vault: &Path, workdir: &Path, source: &str, title: &str) -> ExitC
         Err(e) => {
             eprintln!("{e}");
             ExitCode::from(2)
+        }
+    }
+}
+
+/// 热词纠正：默认只报告，--inplace 才写回；review 级词绝不自动替换。
+fn run_terms(
+    input: &Path,
+    terms: Option<&Path>,
+    extra: Option<&Path>,
+    inplace: bool,
+    report: Option<&Path>,
+    no_auto: bool,
+    json: bool,
+) -> ExitCode {
+    let terms_path = terms
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(vkh::tools::default_terms_path);
+    let original = match std::fs::read_to_string(input) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("读逐字稿失败 {}: {e}", input.display());
+            return ExitCode::from(2);
+        }
+    };
+    let r = match vkh::tools::apply_terms(&original, &terms_path, extra, no_auto) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::from(2);
+        }
+    };
+
+    if json {
+        let payload = serde_json::json!({
+            "auto_hits": r.auto_hits,
+            "review_hits": r.review_hits,
+            "unused_auto": r.unused_auto,
+            "changed": r.changed,
+        });
+        let _ = serde_json::to_writer(std::io::stdout(), &payload);
+        println!();
+    } else {
+        println!(
+            "[热词] 自动规则 {} 条，命中 {} 条：{:?}",
+            r.auto_hits.len() + r.unused_auto.len(),
+            r.auto_hits.len(),
+            r.auto_hits
+        );
+        println!(
+            "[热词] 待人工确认命中 {} 条：{:?}",
+            r.review_hits.len(),
+            r.review_hits
+        );
+        if !r.unused_auto.is_empty() {
+            println!(
+                "[热词体检] {}/{} 条自动规则未命中（可考虑删除或扩写）：{:?}",
+                r.unused_auto.len(),
+                r.unused_auto.len() + r.auto_hits.len(),
+                r.unused_auto
+            );
+        }
+        if !r.review_hits.is_empty() {
+            println!(
+                "[提示] review 命中处绝不自动改；请人工核对上下文后决定是否替换，拿不准标 [待确认]。"
+            );
+        }
+    }
+
+    if inplace && r.changed {
+        if let Err(e) = std::fs::write(input, &r.corrected) {
+            eprintln!("写回失败 {}: {e}", input.display());
+            return ExitCode::from(2);
+        }
+        if !json {
+            println!("[写入] 已更新 {}", input.display());
+        }
+    } else if !inplace && !json {
+        println!("[ dry-run ] 未改动文件；加 --inplace 才写回。");
+    }
+
+    if let Some(p) = report {
+        let payload = serde_json::json!({
+            "auto_hits": r.auto_hits,
+            "review_hits": r.review_hits,
+            "unused_auto": r.unused_auto,
+        });
+        match serde_json::to_string_pretty(&payload) {
+            Ok(s) => match std::fs::write(p, s) {
+                Ok(_) => {
+                    if !json {
+                        println!("[报告] {}", p.display())
+                    }
+                }
+                Err(e) => {
+                    eprintln!("写报告失败: {e}");
+                    return ExitCode::from(2);
+                }
+            },
+            Err(e) => {
+                eprintln!("报告序列化失败: {e}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+/// 案例库：查询判决 / 渲染 HTML。
+fn run_case(vault: &Path, action: CaseCmd) -> ExitCode {
+    match action {
+        CaseCmd::Query {
+            query,
+            project,
+            pattern,
+            all,
+            json,
+            vault: override_vault,
+        } => {
+            let v = override_vault
+                .map(|p| resolve_vault(Some(p.as_path())))
+                .unwrap_or_else(|| vault.to_path_buf());
+            let c = vkh::cases::collect(&v);
+            if !c.dataless.is_empty() {
+                eprintln!(
+                    "⚠ {} 个案例文件被 iCloud 收走，未纳入本次扫描:",
+                    c.dataless.len()
+                );
+                for rel in c.dataless.iter().take(8) {
+                    eprintln!("    - {rel}");
+                }
+            }
+            if !(all || project.is_some() || pattern.is_some() || query.is_some()) {
+                eprintln!("请给 --all / --project / --pattern / 关键词 之一");
+                return ExitCode::from(2);
+            }
+            let filter = vkh::cases::CaseFilter {
+                project,
+                pattern,
+                query,
+                all,
+            };
+            let found = vkh::cases::filter(&c.cases, &filter);
+            if json {
+                // serde 已对 body 标 skip，直接序列化即可
+                match serde_json::to_string_pretty(&found) {
+                    Ok(s) => println!("{s}"),
+                    Err(e) => {
+                        eprintln!("JSON 序列化失败: {e}");
+                        return ExitCode::from(2);
+                    }
+                }
+            } else if !found.is_empty() {
+                println!(
+                    "有 {} 条先例 —— 先读判决，再决定要不要重开评估：\n",
+                    found.len()
+                );
+                for (i, case) in found.iter().enumerate() {
+                    if i > 0 {
+                        println!();
+                    }
+                    println!("{}", vkh::cases::brief(case));
+                }
+            } else {
+                eprintln!("没有先例 —— 可以自由评估，评估完记得写一条案例。");
+            }
+            if !found.is_empty() {
+                ExitCode::SUCCESS
+            } else if !c.dataless.is_empty() {
+                eprintln!("注：有案例被 iCloud 收走，无法确认是否真的没有；先同步再查。");
+                ExitCode::from(3)
+            } else {
+                ExitCode::from(1)
+            }
+        }
+        CaseCmd::Render {
+            project,
+            out,
+            title,
+            vault: override_vault,
+        } => {
+            let v = override_vault
+                .map(|p| resolve_vault(Some(p.as_path())))
+                .unwrap_or_else(|| vault.to_path_buf());
+            let c = vkh::cases::collect(&v);
+            let cases: Vec<_> = match project {
+                Some(p) => c
+                    .cases
+                    .into_iter()
+                    .filter(|x| x.project.to_lowercase().contains(&p.to_lowercase()))
+                    .collect(),
+                None => c.cases,
+            };
+            if cases.is_empty() {
+                eprintln!("案例库为空，无法生成页面。");
+                if !c.dataless.is_empty() {
+                    eprintln!(
+                        "（另有 {} 个案例文件被 iCloud 收走，先同步）",
+                        c.dataless.len()
+                    );
+                }
+                return ExitCode::from(1);
+            }
+            let dest = out.unwrap_or_else(|| v.join("40-OUTPUTS/案例库/案例库.html"));
+            if let Some(parent) = dest.parent()
+                && let Err(e) = std::fs::create_dir_all(parent)
+            {
+                eprintln!("建输出目录失败: {e}");
+                return ExitCode::from(2);
+            }
+            // 与 Python datetime.now().strftime("%Y-%m-%d %H:%M") 对齐：用本机本地时间。
+            let now = match std::process::Command::new("date")
+                .arg("+%Y-%m-%d %H:%M")
+                .output()
+            {
+                Ok(o) => String::from_utf8_lossy(&o.stdout).trim().to_string(),
+                Err(_) => String::new(),
+            };
+            let html = vkh::cases::render_html(&cases, &title, &now);
+            if let Err(e) = std::fs::write(&dest, &html) {
+                eprintln!("写 HTML 失败: {e}");
+                return ExitCode::from(2);
+            }
+            let projects: std::collections::BTreeSet<_> =
+                cases.iter().map(|x| &x.project).collect();
+            println!("已生成: {}", dest.display());
+            println!(
+                "  案例 {} 条 · 项目 {} 个 · {} bytes",
+                cases.len(),
+                projects.len(),
+                html.len()
+            );
+            if !c.dataless.is_empty() {
+                eprintln!("  ⚠ 另有 {} 个案例未落地，未纳入页面", c.dataless.len());
+            }
+            ExitCode::SUCCESS
         }
     }
 }

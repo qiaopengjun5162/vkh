@@ -54,6 +54,7 @@ pub static TRACKING_PARAMS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
         "feature",
         "si",
         "t",
+        "trackid",
     ]
     .into_iter()
     .collect()
@@ -313,6 +314,21 @@ mod tests {
         assert!(ids_match("bili:BV1hzkBzEEK9", "bv1hzkbzeek9"));
         assert!(ids_match("BV1hzkBzEEK9", "bili:BV1hzkBzEEK9"));
         assert!(!ids_match("bili:BV1hzkBzEEK9", "BV1AAAAAAAAA"));
+    }
+
+    #[test]
+    fn trackid_is_a_tracking_param_and_full_share_url_normalizes() {
+        // B站分享链接里 trackid 也是追踪参数，不能让它把同一条视频判成新的。
+        let full = "https://www.bilibili.com/video/BV12NkBzrEmo?spm_id_from=333.788.player.switch&vd_source=bba3c74b0f6a3741d178163e8828d21b&trackid=web_related_0.router-related-2589621-48s8n.1796713036937.103";
+        assert_eq!(normalize_url(full), "www.bilibili.com/video/BV12NkBzrEmo");
+        assert_eq!(source_id(full), "bili:BV12NkBzrEmo");
+    }
+
+    #[test]
+    fn meaningful_p_query_survives_on_bili() {
+        // 白名单不能过宽：分P p=2 是有效 query，不能被当追踪参数剔掉。
+        let norm = normalize_url("https://www.bilibili.com/video/BV12NkBzrEmo?p=2");
+        assert!(norm.contains("p=2"), "{norm}");
     }
 
     #[test]
