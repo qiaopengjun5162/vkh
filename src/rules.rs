@@ -45,6 +45,10 @@ vkh check "<链接>" --json                       # 未命中也返回合法 JSO
 否则 `ModuleNotFoundError: faster_whisper`。文档不转写，直接抓正文蒸馏。
 
 落地后要写案例：`vkh case query --project <项目>` 查先例，判决（采纳/部分采纳/拒绝）写进 `20-WIKI/案例库/`。
+
+委派前再判一次 AI 能力前沿：查重 / 抽帧 / OCR / 对账 / 渲染这类结构化任务可直接自动化；
+是否采纳、是否改规则、是否进入新场景这类判断任务，AI 只给候选和证据，**人做最终判决**（半人马模式）。
+赛博格式高频共创只用于前沿内开放式创新，且要限时、留痕、事后人审；AI 表达越流畅，越不能当成“无需复核”。
 {end}"#,
         begin = BEGIN,
         end = END,
@@ -288,5 +292,7 @@ mod tests {
         assert!(s.contains("vkh check"));
         assert!(s.contains("vkh intake"));
         assert!(s.contains("vkh case query"));
+        assert!(s.contains("能力前沿"));
+        assert!(s.contains("半人马"));
     }
 }
