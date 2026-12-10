@@ -188,6 +188,26 @@ fn run_check(
 
     if found.is_empty() {
         let label = query.unwrap_or("(空)");
+        // `--json` 时 stdout 必须是可解析 JSON：调用方即使拿到退出码 1，
+        // 也要能读到「有无被 iCloud 收走的归档」再决定是同步还是生产。
+        // 人话提示一律走 stderr，保持与 Python 正本一致。
+        if json {
+            let payload = serde_json::json!({
+                "found": false,
+                "query": label,
+                "dataless": c.dataless,
+                "hint": if c.dataless.is_empty() {
+                    "no archived result; safe to start production"
+                } else {
+                    "some archives are iCloud-only; sync vault before reprocessing"
+                }
+            });
+            if let Err(e) = serde_json::to_writer(std::io::stdout(), &payload) {
+                eprintln!("JSON 序列化失败: {e}");
+                return ExitCode::from(2);
+            }
+            println!();
+        }
         eprintln!("未找到已归档成果: {label}");
         if !c.dataless.is_empty() {
             eprintln!(
