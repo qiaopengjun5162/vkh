@@ -67,6 +67,20 @@ impl Entry {
     }
 }
 
+/// 结构化笔记的来源 ID：B 站笔记沿用裸 BV；其它来源（文章 / GitHub）用统一 source_id，
+/// 避免同名笔记和文档蒸馏被拆成两条来源。
+fn note_id(source: &str, stem: &str) -> String {
+    if let Some(c) = BV_RE.captures(source) {
+        return c[1].to_string();
+    }
+    let sid = source_id(source);
+    if sid.is_empty() {
+        stem.to_string()
+    } else {
+        sid
+    }
+}
+
 /// 扫描结果。
 #[derive(Debug, Default)]
 pub struct Collected {
@@ -177,10 +191,7 @@ pub fn collect(vault: &Path) -> Collected {
             .file_stem()
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let eid = BV_RE
-            .captures(source)
-            .map(|c| c[1].to_string())
-            .unwrap_or_else(|| stem.clone());
+        let eid = note_id(source, &stem);
 
         let e = entry!(eid);
         let t = fm_str(&fm, "title");
@@ -664,7 +675,7 @@ pub fn locate_path(vault: &Path, e: &Entry, kind: &str) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::dataless_title;
+    use super::{dataless_title, note_id};
 
     #[test]
     fn dataless_title_strips_date_and_suffix() {
@@ -683,5 +694,24 @@ mod tests {
         );
         // 日期前缀只在格式完整时剥，否则原样保留
         assert_eq!(dataless_title("2026-1-2_短日期"), "2026-1-2_短日期");
+    }
+
+    #[test]
+    fn note_id_merges_article_note_with_doc_distill() {
+        let url = "https://mp.weixin.qq.com/s/8OzIAR32pEDG7omQWAjtrA";
+        assert_eq!(
+            note_id(url, "看理想-一人公司"),
+            "web:mp.weixin.qq.com/s/8OzIAR32pEDG7omQWAjtrA"
+        );
+        // B 站笔记仍用裸 BV，不改历史行为
+        assert_eq!(
+            note_id(
+                "https://www.bilibili.com/video/BV12NkBzrEmo?spm_id_from=333",
+                "MicroTS"
+            ),
+            "BV12NkBzrEmo"
+        );
+        // 没有来源时退回文件名，保持旧行为
+        assert_eq!(note_id("", "本地笔记"), "本地笔记");
     }
 }
